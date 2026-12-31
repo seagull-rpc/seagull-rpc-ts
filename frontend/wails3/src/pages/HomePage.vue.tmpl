@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { Events } from '@wailsio/runtime'
+import { Home, type Status } from '../../bindings/[[.Module]]/clients/apps/[[.Name]]'
+
+const view = shallowRef<Status>()
+const busy = ref(false)
+const error = ref('')
+
+function display(next: Status) {
+  if (!view.value || next.Revision > view.value.Revision) view.value = next
+}
+
+async function open() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try { display(await Home.Open()) }
+  catch { error.value = 'Could not open the page. Launch it in the Wails app.' }
+  finally { busy.value = false }
+}
+
+onUnmounted(Events.On('home:changed', event => display(event.data)))
+onMounted(open)
+</script>
+
+<template>
+  <v-container class="py-16 text-center">
+    <v-icon size="56" color="primary" icon="mdi-sail-boat" />
+    <h1 class="mt-4">New project</h1>
+    <p class="mt-2 text-medium-emphasis">Start with <code>src/pages/HomePage.vue</code></p>
+    <div class="mt-8" aria-live="polite">
+      <v-progress-circular v-if="busy" indeterminate color="primary" aria-label="Connecting" />
+      <p v-else-if="error" role="alert">{{ error }}</p>
+      <template v-else-if="view">
+        <p>{{ view.Message }}</p>
+        <div v-if="view.Channel" class="mt-4 d-flex justify-center flex-wrap ga-3">
+          <v-chip color="primary">Channel · {{ view.Channel }}</v-chip>
+          <v-chip v-if="view.Role">Role · {{ view.Role }}</v-chip>
+          <v-chip v-if="view.Epoch">Channel version · {{ view.Epoch }}</v-chip>
+        </div>
+      </template>
+    </div>
+    <v-btn v-if="view?.CanRetry || error" rounded="lg" class="mt-6" color="primary" :disabled="busy" @click="open">Reconnect</v-btn>
+  </v-container>
+</template>

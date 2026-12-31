@@ -1,0 +1,12 @@
+{
+  "plugins": [
+    "typescript",
+    "vue"
+  ],
+[[if ne .Generator "wails3"]]  "ignorePatterns": [
+    "src/generated/**"
+  ],
+[[end]]  "rules": {
+    "typescript/no-explicit-any": "error"
+  }
+}

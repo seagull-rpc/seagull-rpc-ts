@@ -1,0 +1,70 @@
+{
+  "name": "@seagull/rpc",
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/v-grabko1999/seagull-rpc-ts.git"
+  },
+  "description": "TypeScript client for Seagull RPC v5/v6 over WebSocket and WebRTC",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    },
+    "./transports/tcp": {
+      "types": "./dist/transports/tcp/index.d.ts",
+      "node": "./dist/transports/tcp/index.js"
+    },
+    "./seagull": {
+      "types": "./dist/channel/seagull/index.d.ts",
+      "import": "./dist/channel/seagull/index.js"
+    },
+    "./serialization": {
+      "types": "./dist/serialization.d.ts",
+      "import": "./dist/serialization.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist",
+    "NOTICE",
+    "THIRD_PARTY.md",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:scaffold": "node --test test/scaffold.mjs",
+    "bench:clients": "node diagnostics/isolated-clients.mjs",
+    "diagnose:webrtc": "node diagnostics/webrtc-performance.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json && vite build --config vite.browser.config.ts && node scripts/pack-browser.mjs",
+    "typecheck": "tsc -p tsconfig.test.json",
+    "lint": "oxlint src test scripts --max-warnings=0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "dependencies": {
+    "@bokuweb/zstd-wasm": "^0.0.28",
+    "@msgpack/msgpack": "^3.1.3",
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "0.8.1",
+    "p-memoize": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "oxlint": "^1.100.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

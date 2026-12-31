@@ -1,0 +1,13 @@
+<script setup lang="ts">
+import logo from '@app/shared/assets/logo.svg'
+import app from '@app/shared/data/app.json'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
+</script>
+
+<template>
+  <v-app-bar flat border="b">
+    <v-app-bar-title><img alt="" width="28" class="align-middle me-2" :src="logo" />{{ app.name }}</v-app-bar-title>
+    <ThemeSwitch />
+  </v-app-bar>
+  <slot />
+</template>

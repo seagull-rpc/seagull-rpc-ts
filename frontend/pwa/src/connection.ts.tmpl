@@ -1,0 +1,45 @@
+import publicKey from '../../../../seagull/server.pub?raw'
+import type { createClient, RpcClient } from './generated/api.gen'
+
+let current: { connection: RpcClient; api: ReturnType<typeof createClient> } | undefined
+let generation = 0
+
+export function disconnect() {
+  generation++
+  current?.connection.close()
+  current = undefined
+}
+
+export function activeTransport() {
+  return current?.connection.session?.activeTransport
+}
+
+export async function transport() {
+  const active = activeTransport()
+  if (active) return active
+  disconnect()
+  // Load the networking code on demand. While it loads,
+  // the user may close the page or switch connections.
+  const attempt = generation
+  const [{ createClient, RpcClient }, { SeagullChannel }] = await Promise.all([
+    import('./generated/api.gen'),
+    import('@seagull/rpc/seagull'),
+  ])
+  if (attempt !== generation) return 'offline'
+  const url = new URL('/rpc', location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const channel = new SeagullChannel({
+    url: url.href,
+    serverKeyID: 'local',
+    serverPublicKey: publicKey.trim(),
+  })
+  const connection = new RpcClient({ channel, credentials: new Uint8Array() })
+  current = { connection, api: createClient(connection) }
+  try {
+    await connection.connect()
+    return connection.session?.activeTransport ?? 'offline'
+  } catch (error) {
+    if (current?.connection === connection) disconnect()
+    throw error
+  }
+}

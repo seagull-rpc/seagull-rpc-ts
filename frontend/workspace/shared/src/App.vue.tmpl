@@ -1,0 +1,14 @@
+<script setup lang="ts">
+import DefaultLayout from './layouts/DefaultLayout.vue'
+import { usePreferences } from './stores/preferences'
+
+const preferences = usePreferences()
+</script>
+
+<template>
+  <v-app :theme="preferences.dark ? 'dark' : 'light'">
+    <DefaultLayout>
+      <v-main><router-view /></v-main>
+    </DefaultLayout>
+  </v-app>
+</template>

@@ -1,0 +1,19 @@
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
+[[if not .SDKVersion]]import { resolve } from 'node:path'
+[[end]]
+export default defineConfig({
+  plugins: [
+    vue({ template: { transformAssetUrls } }),
+    vuetify({ autoImport: true }),
+  ],
+[[if not .SDKVersion]]  resolve: {
+    alias: [
+      { find: /^@seagull\/rpc$/, replacement: resolve(import.meta.dirname, '[[.Driver]]/src/index.ts') },
+      { find: /^@seagull\/rpc\/seagull$/, replacement: resolve(import.meta.dirname, '[[.Driver]]/src/channel/seagull/index.ts') },
+    ],
+    dedupe: ['@bokuweb/zstd-wasm', '@msgpack/msgpack', '@noble/hashes', '@noble/post-quantum', 'p-memoize'],
+  },
+[[end]]  build: { license: { fileName: 'THIRD_PARTY_NOTICES.md' }, target: 'es2022' },
+})

@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.dict binary
+*.mp4 binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
+*.wasm binary
+*.gz binary
+driver/browser.js linguist-generated=true
