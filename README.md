@@ -91,7 +91,9 @@ language drivers use the virtual client layer for Go client methods.
 
 ### Shared UI and Wails bindings
 
-The [browser](frontend/pwa) and [Wails](frontend/wails3) templates use a
+Use this SDK with a CLI from the matching release. Older CLI builds read the PWA and Wails application templates from the SDK checkout. The CLI now embeds those templates from [seagull-app-templates](https://github.com/seagull-rpc/seagull-app-templates).
+
+The [browser](https://github.com/seagull-rpc/seagull-app-templates/blob/main/templates/pwa/frontend/pwa) and [Wails](https://github.com/seagull-rpc/seagull-app-templates/blob/main/templates/wails3/frontend/wails3) templates use a
 single [npm workspace](frontend/workspace) in `clients/`. Put shared
 components in `clients/shared/src`, images in its `assets` directory,
 and public data in `data`. Applications import shared modules through
@@ -102,7 +104,7 @@ On desktop, `rpcgen` generates the Go API for network calls. After
 changing a Go service, run `make wails-bindings` from the generated
 project root. Wails writes WebView types and functions to
 `clients/apps/wails/frontend/bindings/`. Import the bindings as shown
-in the [starter page](frontend/wails3/src/pages/HomePage.vue.tmpl).
+in the [starter page](https://github.com/seagull-rpc/seagull-app-templates/blob/main/templates/wails3/frontend/wails3/src/pages/HomePage.vue.tmpl).
 The equivalent command in `seagull_example` is `make bindings`.
 The standard Wails build runs both generation steps.
 
