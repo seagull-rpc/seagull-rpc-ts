@@ -14,7 +14,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/pion/webrtc/v4"
 
-	"github.com/v-grabko1999/seagull-rpc/rpc"
+	"github.com/seagull-rpc/seagull-rpc/rpc"
 )
 
 // The runner includes this compilation unit only for local performance measurements.

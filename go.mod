@@ -1,11 +1,11 @@
-module github.com/v-grabko1999/seagull-rpc-ts
+module github.com/seagull-rpc/seagull-rpc-ts
 
 go 1.26.5
 
 require (
 	github.com/gorilla/websocket v1.5.3
 	github.com/pion/webrtc/v4 v4.2.32
-	github.com/v-grabko1999/seagull-rpc v0.0.0-00010101000000-000000000000
+	github.com/seagull-rpc/seagull-rpc v0.0.0-00010101000000-000000000000
 	go.opentelemetry.io/otel/trace v1.48.0
 )
 
@@ -68,4 +68,4 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 )
 
-replace github.com/v-grabko1999/seagull-rpc => ../seagull-rpc
+replace github.com/seagull-rpc/seagull-rpc => ../seagull-rpc

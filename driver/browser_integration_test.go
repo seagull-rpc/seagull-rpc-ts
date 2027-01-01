@@ -21,17 +21,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull/transport"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull/transport/webrtc"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull/transport/ws"
-	"github.com/v-grabko1999/seagull-rpc/compression"
-	"github.com/v-grabko1999/seagull-rpc/rpc"
-	"github.com/v-grabko1999/seagull-rpc/rpcgen"
-	"github.com/v-grabko1999/seagull-rpc/serialization"
-	"github.com/v-grabko1999/seagull-rpc/serialization/jsoncodec"
-	"github.com/v-grabko1999/seagull-rpc/serialization/messagepack"
-	"github.com/v-grabko1999/seagull-rpc/server"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull/transport"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull/transport/webrtc"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull/transport/ws"
+	"github.com/seagull-rpc/seagull-rpc/compression"
+	"github.com/seagull-rpc/seagull-rpc/rpc"
+	"github.com/seagull-rpc/seagull-rpc/rpcgen"
+	"github.com/seagull-rpc/seagull-rpc/serialization"
+	"github.com/seagull-rpc/seagull-rpc/serialization/jsoncodec"
+	"github.com/seagull-rpc/seagull-rpc/serialization/messagepack"
+	"github.com/seagull-rpc/seagull-rpc/server"
 )
 
 //go:embed testdata/standalone.js

@@ -24,16 +24,16 @@ import (
 	pionwebrtc "github.com/pion/webrtc/v4"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/v-grabko1999/seagull-rpc/channel"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull/transport"
-	webrtctransport "github.com/v-grabko1999/seagull-rpc/channel/seagull/transport/webrtc"
-	"github.com/v-grabko1999/seagull-rpc/channel/seagull/transport/ws"
-	"github.com/v-grabko1999/seagull-rpc/client"
-	"github.com/v-grabko1999/seagull-rpc/dev"
-	"github.com/v-grabko1999/seagull-rpc/protocol"
-	"github.com/v-grabko1999/seagull-rpc/rpc"
-	"github.com/v-grabko1999/seagull-rpc/server"
+	"github.com/seagull-rpc/seagull-rpc/channel"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull/transport"
+	webrtctransport "github.com/seagull-rpc/seagull-rpc/channel/seagull/transport/webrtc"
+	"github.com/seagull-rpc/seagull-rpc/channel/seagull/transport/ws"
+	"github.com/seagull-rpc/seagull-rpc/client"
+	"github.com/seagull-rpc/seagull-rpc/dev"
+	"github.com/seagull-rpc/seagull-rpc/protocol"
+	"github.com/seagull-rpc/seagull-rpc/rpc"
+	"github.com/seagull-rpc/seagull-rpc/server"
 )
 
 type storage struct {

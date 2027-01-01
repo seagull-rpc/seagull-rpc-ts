@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/v-grabko1999/seagull-rpc/rpcgen"
+	"github.com/seagull-rpc/seagull-rpc/rpcgen"
 )
 
 func TestLanguageBindings(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/v-grabko1999/seagull-rpc/rpcgen"
+	"github.com/seagull-rpc/seagull-rpc/rpcgen"
 )
 
 //go:embed browser.js

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/v-grabko1999/seagull-rpc/rpcgen"
+	"github.com/seagull-rpc/seagull-rpc/rpcgen"
 )
 
 func generateModel(t *testing.T, source string) (string, error) {

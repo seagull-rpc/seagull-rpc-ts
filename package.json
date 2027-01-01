@@ -5,7 +5,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/v-grabko1999/seagull-rpc-ts.git"
+    "url": "git+https://github.com/seagull-rpc/seagull-rpc-ts.git"
   },
   "description": "TypeScript client for Seagull RPC v5/v6 over WebSocket and WebRTC",
   "exports": {

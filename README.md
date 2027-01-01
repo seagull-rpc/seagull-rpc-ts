@@ -8,30 +8,30 @@ This repository also provides Node.js support, external [language drivers](drive
 
 ## Go server and client
 
-Start with a Go monolith. The same service can later run on a worker selected with `rpc.NewNode`. The browser keeps the same API and server address. The [architecture diagram](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#architecture) shows which parts come from the generator.
+Start with a Go monolith. The same service can later run on a worker selected with `rpc.NewNode`. The browser keeps the same API and server address. The [architecture diagram](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#architecture) shows which parts come from the generator.
 
-Try a Go server, a Go client, and a callback in one process with Git and Go 1.26.5 or newer. The command reads `main` directly from GitHub to avoid a cached branch revision.
+Try a Go server, a Go client, and a callback in one process with Git and Go 1.26.5 or newer. Run the example with the sibling framework checkout that declares the new Go module path.
 
 ```sh
-GONOPROXY=github.com/v-grabko1999/seagull-rpc go run github.com/v-grabko1999/seagull-rpc/examples/roundtrip@main
+(cd ../seagull-rpc && GOWORK=off go run ./examples/roundtrip)
 ```
 
-The client calls `Greeting.Hello`. The server calls `Client.Format` on the caller before sending its reply. The program prints `HELLO, SEAGULL!`. [Complete source](https://github.com/v-grabko1999/seagull-rpc/blob/main/examples/roundtrip/main.go)
+The client calls `Greeting.Hello`. The server calls `Client.Format` on the caller before sending its reply. The program prints `HELLO, SEAGULL!`. [Complete source](https://github.com/seagull-rpc/seagull-rpc/blob/main/examples/roundtrip/main.go)
 
 | Component | What it does |
 | --- | --- |
-| [Go server](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#go-server) | Registers methods, authorizes sessions, enforces access rules and selects a local or remote executor. It can call back into clients and broadcast events. |
-| [Go client](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#go-client) | Runs local contract checks, makes typed calls, accepts callbacks and opens streams. The Wails app keeps this client in Go and exposes desktop operations to its UI through Wails bindings. |
+| [Go server](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#go-server) | Registers methods, authorizes sessions, enforces access rules and selects a local or remote executor. It can call back into clients and broadcast events. |
+| [Go client](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#go-client) | Runs local contract checks, makes typed calls, accepts callbacks and opens streams. The Wails app keeps this client in Go and exposes desktop operations to its UI through Wails bindings. |
 | [TypeScript client](#browser) | Runs in a browser, calls the same services and receives events. The gateway runs any required Go [middleware](#middleware) on its behalf. |
 
-Both clients start over WebSocket. The server can offer WebRTC to the browser or QUIC to the Go client. The [protocol diagram](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#network-protocol) shows the upgrade and a nested callback. To compare the two implementations, [follow one chat message](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#follow-a-chat-message) in [Seagull Example](https://github.com/v-grabko1999/seagull_example).
+Both clients start over WebSocket. The server can offer WebRTC to the browser or QUIC to the Go client. The [protocol diagram](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#network-protocol) shows the upgrade and a nested callback. To compare the two implementations, [follow one chat message](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#follow-a-chat-message) in [Seagull Example](https://github.com/seagull-rpc/seagull_example).
 
 ## Install the TypeScript client
 
 Build the package from `main`. From the directory that contains your web project's folder, clone the SDK beside it and run the packaging target.
 
 ```sh
-git clone --branch main https://github.com/v-grabko1999/seagull-rpc-ts.git
+git clone --branch main https://github.com/seagull-rpc/seagull-rpc-ts.git
 make -C seagull-rpc-ts package-sdk
 ```
 
@@ -41,7 +41,7 @@ The target writes `bin/seagull-rpc.tgz` and `bin/seagull-rpc.tgz.sha256` inside 
 npm install ../seagull-rpc-ts/bin/seagull-rpc.tgz
 ```
 
-Use `@seagull/rpc` for the client API and `@seagull/rpc/seagull` for the standard browser channel. For a new project, the [Seagull CLI](https://github.com/v-grabko1999/seagull-rpc/blob/main/cmd/seagull/README.md) can scaffold a browser client using a local SDK checkout.
+Use `@seagull/rpc` for the client API and `@seagull/rpc/seagull` for the standard browser channel. For a new project, the [Seagull CLI](https://github.com/seagull-rpc/seagull-rpc/blob/main/cmd/seagull/README.md) can scaffold a browser client using a local SDK checkout.
 
 ## Generate an application API
 
@@ -51,8 +51,8 @@ Register the language drivers your project needs in `cmd/rpcgen/main.go`.
 package main
 
 import (
-    "github.com/v-grabko1999/seagull-rpc/rpcgen"
-    "github.com/v-grabko1999/seagull-rpc-ts/driver"
+    "github.com/seagull-rpc/seagull-rpc/rpcgen"
+    "github.com/seagull-rpc/seagull-rpc-ts/driver"
 )
 
 func main() {
@@ -149,9 +149,9 @@ updated file in the commit. Check changes with `go test ./driver`,
 
 ## Middleware
 
-Write shared request checks in the [Go contract](https://github.com/v-grabko1999/seagull_example/blob/main/contracts/chat.go#L45) and run `go tool seagull generate`. The typed browser API selects the route for each method. No Go runtime is installed on the user’s device.
+Write shared request checks in the [Go contract](https://github.com/seagull-rpc/seagull_example/blob/main/contracts/chat.go#L45) and run `go tool seagull generate`. The typed browser API selects the route for each method. No Go runtime is installed on the user’s device.
 
-For example, calling `api.Chat.Send({ Body, OperationID })` in the [chat](https://github.com/v-grabko1999/seagull_example/blob/main/clients/apps/pwa/src/stores/chat.ts#L161) sends a single RPC to `VirtualChat.Send`. The gateway runs `Prepare`, `Validate`, `Middleware` and any `ClientMiddleware` using a read-only view of the session. It then forwards the prepared fields to `Chat.Send`. The gateway runs `BeforeRoute` before selecting a worker. The executor repeats the contract checks and runs any `ServerMiddleware` before the handler.
+For example, calling `api.Chat.Send({ Body, OperationID })` in the [chat](https://github.com/seagull-rpc/seagull_example/blob/main/clients/apps/pwa/src/stores/chat.ts#L161) sends a single RPC to `VirtualChat.Send`. The gateway runs `Prepare`, `Validate`, `Middleware` and any `ClientMiddleware` using a read-only view of the session. It then forwards the prepared fields to `Chat.Send`. The gateway runs `BeforeRoute` before selecting a worker. The executor repeats the contract checks and runs any `ServerMiddleware` before the handler.
 
 Methods without client steps use the ordinary route. Incoming callbacks and peer calls with client steps use a separate preparation call, so the gateway can see those arguments even if peer data later travels directly. Use the generated methods and bindings to keep this behavior when the contract changes.
 
@@ -178,7 +178,7 @@ export async function submit(
 }
 ```
 
-The [Go middleware guide](https://github.com/v-grabko1999/seagull-rpc/blob/main/README.md#middleware) includes a working validator, a service dependency, hook order, and the difference between client checks and server authorization.
+The [Go middleware guide](https://github.com/seagull-rpc/seagull-rpc/blob/main/README.md#middleware) includes a working validator, a service dependency, hook order, and the difference between client checks and server authorization.
 
 ## Server execution profiles
 
@@ -192,10 +192,10 @@ method.
 
 A reply lost after sending a request can leave a committed change
 unconfirmed. Gateway status 502 signals an unknown outcome. When
-retrying `Chat.Send` in the [chat example](https://github.com/v-grabko1999/seagull_example/blob/main/README.md),
+retrying `Chat.Send` in the [chat example](https://github.com/seagull-rpc/seagull_example/blob/main/README.md),
 use the same `OperationID` and text. `Inbox.Receive` may arrive
 before the reply. After signing in again, reconcile history by ID.
-The [distributed execution guide](https://github.com/v-grabko1999/seagull-rpc/blob/main/docs/distribution.md)
+The [distributed execution guide](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/distribution.md)
 describes failure and stream behavior.
 
 ## Seagull RPC client
@@ -204,10 +204,10 @@ The browser and Node.js client uses the standard Seagull channel with
 **handshake v5 or v6**. It supports the WebSocket profile `ws` and
 server-initiated browser WebRTC profile `webrtc`, bidirectional RPC,
 notifications, uploads with deduplication, cancellation, and reconnect
-with a new session. See the [wire RFC](https://github.com/v-grabko1999/seagull-rpc/blob/main/docs/protocol.md)
+with a new session. See the [wire RFC](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/protocol.md)
 for the current contract.
 
-For [v6](https://github.com/v-grabko1999/seagull-rpc/blob/main/docs/protocol.md#hybrid-version-6-handshake), pass the
+For [v6](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/protocol.md#hybrid-version-6-handshake), pass the
 trusted `serverMLDSAPublicKey` as a 1,952-byte Uint8Array or Base64,
 alongside `serverPublicKey` and `serverKeyID`. The client requires
 both signatures. If Web Crypto lacks native post-quantum operations,
@@ -420,7 +420,7 @@ Cancellation bounds the local wait and gives the server a chance to
 stop processing. Side effects can already have occurred. If the
 gateway returns `RpcError.code === 502`, the worker's outcome is
 unknown. Apply your contract's idempotency rules when retrying
-a mutation. The [end-to-end example](https://github.com/v-grabko1999/seagull-rpc/blob/main/docs/distribution.md)
+a mutation. The [end-to-end example](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/distribution.md)
 uses `OperationID`.
 
 ## Registering classes as RPC services
@@ -641,7 +641,7 @@ Go uses the same handshake, proof, and rotation. It stores the ticket in
 one `Client` instance in memory. Set `Config.DisableResumption` to turn
 it off, or call `ClearResumption()` on logout. Node.js without IndexedDB
 performs the full handshake. See the shared contract in
-[RFC §3.4](https://github.com/v-grabko1999/seagull-rpc/blob/main/docs/protocol.md#34-shared-go-and-typescript-wire-core-and-cryptographic-resumption).
+[RFC §3.4](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/protocol.md#34-shared-go-and-typescript-wire-core-and-cryptographic-resumption).
 Ordinary and resumed bootstrap share a default deadline of 20 seconds.
 An unusable ticket permits one fresh attempt within that deadline.
 `ServerKeyError` or cancellation ends the attempt and leaves the ticket
@@ -830,7 +830,7 @@ Events from `Sessions.Broadcast` are delivered to ordinary
 of up to eight events and acknowledges a group after the handlers
 complete successfully. A handler returning `undefined` acknowledges a
 single call with an empty object, equivalent to Go `struct{}`. New
-connections use [mode negotiation](https://github.com/v-grabko1999/seagull-rpc/blob/main/protocol/README.md), so
+connections use [mode negotiation](https://github.com/seagull-rpc/seagull-rpc/blob/main/protocol/README.md), so
 update the browser build and server together.
 
 Limits are 64 MiB for decompressed RPC messages, 16 KiB for the initial
