@@ -18,3 +18,6 @@ export type { ChannelTelemetry, ChannelTelemetryEvent } from './channel/telemetr
 export { noopChannelLogger } from './channel/logger.js'
 export type { ChannelLogger, ChannelLogEvent } from './channel/logger.js'
 export { createTraceContext } from './trace.js'
+
+export type { JSONValue, JSONHandler, JSONHandlers, JSONPointer, JSONType } from './wire-models.js'
+export { JSONNull, JSONPresent } from './wire-models.js'

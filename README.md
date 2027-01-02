@@ -124,6 +124,8 @@ need the response type for a specific method.
 | `[N]T` | `Array<T> & { length: N }` |
 | `int`, `uint`, `int64`, `uint64` | `number \| bigint`, depending on the MessagePack representation |
 | `time.Time` | `Date` with millisecond precision |
+| `json.RawMessage` | `Uint8Array \| null` |
+| Custom Go type with `MarshalJSON` and `UnmarshalJSON` | `JSONValue` by default, or the value type of a registered handler |
 
 The generator supports recursive declarations. Data must form a
 finite tree. Embedded structs follow MessagePack rules. Use
@@ -132,6 +134,53 @@ finite tree. Embedded structs follow MessagePack rules. Use
 driver rejects non-string map keys and unsupported types with an
 error that identifies the method and field path. Generated types
 describe data at compile time. Go contracts validate requests.
+
+#### Custom JSON values
+
+With standard MessagePack, a Go type's JSON text travels in a string.
+By default the client parses it with `JSON.parse` and serializes requests
+with `JSON.stringify`. A decimal that emits a JSON string is a TypeScript
+string by default. A handler can use the exact text, including large JSON
+number literals, and returns the JSON text for requests and callback results.
+The generator requires `UnmarshalJSON([]byte) error` wherever an application
+type defines `MarshalJSON`, including response-only values and Go-only
+applications. The JSON pair determines the encoding across all clients,
+servers and workers, including when the type also has a binary codec.
+For a Go pointer to a JSON-coded value, use `null` for a nil pointer and
+import `JSONNull` from `@seagull/rpc` for a present pointer with a JSON null
+value. A handler's `undefined` result, or its `null` result for a present
+pointer, is exposed as `JSONPresent`. Read its `.value` in your application.
+When sent back, Seagull passes the wrapped value to the handler's encoder.
+An absent field remains `undefined`. Map keys with custom JSON codecs are
+rejected. Use ordinary string keys for browser RPC maps.
+
+Define handlers in application code and pass them to the client. The keys
+are full Go type names, including the package import path. The generated
+API infers the handler's value type from the client. Initialize it with
+`createClient` or the generated callback bindings before making calls.
+
+```ts
+import { RpcClient, type JSONHandler } from '@seagull/rpc'
+import { createClient } from './generated/api.gen.js'
+
+type Amount = { decimal: string }
+
+const amount: JSONHandler<Amount> = {
+  decode: text => ({ decimal: JSON.parse(text) as string }),
+  encode: value => JSON.stringify(value.decimal),
+}
+
+const client = new RpcClient({
+  channel,
+  jsonHandlers: { 'example.com/shop/money.Amount': amount },
+})
+const api = createClient(client)
+await client.connect()
+await api.Orders.Quote({ Price: { decimal: '12.50' } })
+```
+
+For upgrade and mixed-version deployments, follow the
+[MessagePack JSON compatibility rules](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/protocol.md#json-values-in-messagepack).
 
 Run `npm ci` and `go test -count=1 ./driver` to check the driver.
 The tests compile the declarations with TypeScript and exchange binary

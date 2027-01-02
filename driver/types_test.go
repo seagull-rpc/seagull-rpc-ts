@@ -2,6 +2,7 @@ package driver
 
 import (
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
@@ -14,17 +15,23 @@ import (
 	"github.com/seagull-rpc/seagull-rpc/rpcgen"
 )
 
-func generateModel(t *testing.T, source string) (string, error) {
+func checkModel(t *testing.T, source string) *types.Package {
 	t.Helper()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "dto.go", "package contract\n"+source, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg, err := new(types.Config).Check("test/contract", fset, []*ast.File{f}, nil)
+	pkg, err := (&types.Config{Importer: importer.Default()}).Check("test/contract", fset, []*ast.File{f}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return pkg
+}
+
+func generateModel(t *testing.T, source string) (string, error) {
+	t.Helper()
+	pkg := checkModel(t, source)
 	dto := pkg.Scope().Lookup("Tree").Type().(*types.Named)
 	method := rpcgen.Method{Name: "Get", Key: "Demo.Get", Request: dto, Response: dto, Route: "Demo.Get"}
 	c := rpcgen.Client{Name: "pwa", Services: []rpcgen.Service{{Name: "Demo", Direction: rpcgen.ToServer, Methods: []rpcgen.Method{method}}}}

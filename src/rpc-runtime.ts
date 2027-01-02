@@ -1,3 +1,4 @@
+import type { JSONHandlers } from './wire-models.js'
 import { CONTROL_PREFIX } from './protocol.js'
 import { driverControlPrefix } from './channel/controls.js'
 import type { SessionControls } from './channel/controls.js'
@@ -62,7 +63,7 @@ export class RpcRuntime {
   private inboundCalls = new Map<AbortSignal, Map<bigint, AbortController>>()
   private inboundStreams = new Map<bigint, AbortController>()
   private closed = false
-  constructor(private channel: ChannelSession, private owner: RpcClient, private handlers: Map<string, StreamHandler>, private peerHandlers: Map<string, PeerHandler>, private controls: SessionControls, private reset: (options?: CallOptions) => Promise<void>) {
+  constructor(private channel: ChannelSession, private owner: RpcClient<JSONHandlers>, private handlers: Map<string, StreamHandler>, private peerHandlers: Map<string, PeerHandler>, private controls: SessionControls, private reset: (options?: CallOptions) => Promise<void>) {
     this.telemetryEnabled = owner.config.telemetry !== undefined && owner.config.telemetry !== noopChannelTelemetry
     this.loggerEnabled = owner.config.logger !== undefined && owner.config.logger !== noopChannelLogger
     this.telemetry = channelTelemetry(owner.config.telemetry)
@@ -121,8 +122,9 @@ export class RpcRuntime {
       return sending.then(() => record('success'), error => {record('error', error); throw error})
     } catch (error) {record('error', error); throw error}
   }
-  call<T>(method: string, args: unknown, options: CallOptions = {}): Promise<T> {
+  async call<T>(method: string, args: unknown, options: CallOptions = {}): Promise<T> {
     checkSignal(options.signal); checkSignal(this.signal)
+    args = this.owner.convertWireValue(method, args, 0, true)
     if (this.pending.size >= 1024 || this.nextID >= (1n << 63n) - 1n) throw new Error('RPC pending limit')
     const resettable = !method.startsWith(CONTROL_PREFIX) && method !== 'Seagull.Batch'
     const id = ++this.nextID
@@ -132,7 +134,7 @@ export class RpcRuntime {
     if (trace && !validTraceparent(trace.traceparent)) throw new Error('Invalid traceparent')
     const timeout = options.timeoutMs ?? this.owner.config.timeoutMs ?? 30000
     if (!Number.isSafeInteger(timeout) || timeout <= 0 || timeout > 2147483647) throw new Error('Invalid RPC timeout')
-    return new Promise<T>((resolve, reject) => {
+    const reply = await new Promise<unknown>((resolve, reject) => {
       const delivery = new AbortController()
       let replacement: AbortController | undefined
       let settled = false
@@ -147,7 +149,7 @@ export class RpcRuntime {
         const durationMs = measured ? performance.now()-started : 0
         if (!method.startsWith(driverControlPrefix)) this.recordRPC('rpc.client', method, outcome, durationMs, trace, error)
 
-        if (error !== undefined) reject(error); else resolve(value as T)
+        if (error !== undefined) reject(error); else resolve(value)
       }
       const remember = () => {
         if (!resettable || this.abandoned.has(id)) return true
@@ -191,6 +193,7 @@ export class RpcRuntime {
         if (!retained) this.close(new ConnectionError('Too many unanswered requests'))
       }
     })
+    return this.owner.convertWireValue(method, reply, 1, false) as T
   }
   private async readLoop(): Promise<void> {
     while (!this.closed && !this.signal.aborted) {
@@ -262,7 +265,8 @@ export class RpcRuntime {
     }
     const handler: RpcHandler | undefined = this.owner.handler(method)
     if (!handler) throw new RpcError(0, 'RPC method not registered')
-    return handler(args, {signal, session:this.info, ...(message.traceparent ? {trace:{traceparent:message.traceparent, ...(message.tracestate ? {tracestate:message.tracestate} : {})}} : {})})
+    const result = await handler(this.owner.convertWireValue(method, args, 0, false), {signal, session:this.info, ...(message.traceparent ? {trace:{traceparent:message.traceparent, ...(message.tracestate ? {tracestate:message.tracestate} : {})}} : {})})
+    return this.owner.convertWireValue(method, result, 1, true)
   }
   private async batch(message: RpcEnvelope, signal: AbortSignal): Promise<unknown> {
     const payload = record(message.args), calls = payload.Calls, ordered = payload.OrderedEvents === true
@@ -384,6 +388,8 @@ export class RpcRuntime {
   async openPeerStream<T>(target: string, method: string, args: unknown, options: CallOptions): Promise<PeerStream<T>> {
     const trace = this.streamTrace(options)
     const signal = options.signal ? AbortSignal.any([this.signal, options.signal]) : this.signal
+    checkSignal(signal)
+    args = this.owner.convertWireValue(method, args, 0, true)
     const opening = this.channel.openStream({signal, peer:{target, method}})
     let channel: ChannelStream
     try { channel = await waitFor(opening, signal, options.timeoutMs ?? 20000) }
@@ -404,7 +410,7 @@ export class RpcRuntime {
       const ready = await this.streamHandshake(lane, {id:1n, fn:method, args, error:null, ...trace},
         AbortSignal.any([signal, channel.signal]), options.timeoutMs ?? 15000)
       if (ready.fn !== stream+'ready') throw new Error('Missing peer confirmation')
-      return Object.assign(new Stream<T>(lane, release), {route:channel.peer.route})
+      return Object.assign(new Stream<T>(lane, release, false, value => this.owner.convertWireValue(method, value, 1, false) as T), {route:channel.peer.route})
     } catch (error) {release(); throw error}
   }
   async chunk(args: unknown, options: CallOptions): Promise<unknown> {
@@ -433,6 +439,8 @@ export class RpcRuntime {
   async openStream<T>(method: string, args: unknown, options: CallOptions): Promise<RpcStream<T>> {
     const trace = this.streamTrace(options)
     const signal = options.signal ? AbortSignal.any([this.signal, options.signal]) : this.signal
+    checkSignal(signal)
+    args = this.owner.convertWireValue(method, args, 0, true)
     if (this.nextStreamID === MAX_UINT64) throw new Error('Stream ID limit')
     const id = ++this.nextStreamID
     const opening = this.channel.openStream({signal})
@@ -455,7 +463,7 @@ export class RpcRuntime {
       const ready = await this.streamHandshake(lane, {fn:method, args, id:1n, stream_id:id, error:null, ...trace},
         AbortSignal.any([signal, channel.signal]), options.timeoutMs ?? 15000)
       if (ready.fn !== stream + 'ready') throw new Error('Missing stream confirmation')
-      return new Stream<T>(lane, release)
+      return new Stream<T>(lane, release, false, value => this.owner.convertWireValue(method, value, 1, false) as T)
     } catch (error) { release(false); throw error }
   }
 
@@ -489,10 +497,11 @@ export class RpcRuntime {
     }
     try {
       const first = await read(parent, 15000)
-      if (!first.fn || first.id !== 1n) throw new Error('Unknown stream method')
+      const method = first.fn
+      if (!method || first.id !== 1n) throw new Error('Unknown stream method')
       const peer = channel.peer
-      if (peer?.method && peer.method !== first.fn) throw new Error('Peer method mismatch')
-      const handler = peer ? this.peerHandlers.get(first.fn) : this.handlers.get(first.fn)
+      if (peer?.method && peer.method !== method) throw new Error('Peer method mismatch')
+      const handler = peer ? this.peerHandlers.get(method) : this.handlers.get(method)
       if (!handler) throw new Error('Unknown stream method')
       if (first.stream_id && this.inboundStreams.has(first.stream_id)) throw new Error('Duplicate incoming stream ID')
       request = requestScope(parent, Number(first.budget_us ?? 0), false)
@@ -513,14 +522,15 @@ export class RpcRuntime {
       checkSignal(signal)
       const running = Promise.resolve().then(() => {
         checkSignal(signal)
+        const args = this.owner.convertWireValue(method, first.args, 0, false)
         return peer
-          ? (handler as PeerHandler)(peer.id, first.args, io, signal, context)
-          : (handler as StreamHandler)(first.args, io, signal, context)
+          ? (handler as PeerHandler)(peer.id, args, io, signal, context)
+          : (handler as StreamHandler)(args, io, signal, context)
       })
       const result = await waitFor(running, signal)
       checkSignal(signal)
       await waitFor(io.finishIncoming(), signal)
-      await send({id:1n, result:result ?? {}, error:null}, signal)
+      await send({id:1n, result:this.owner.convertWireValue(method, result, 1, true) ?? {}, error:null}, signal)
       if (peer && !signal.aborted) await read(signal, 3000).catch(() => {})
     } catch (error) {
       const signal = request?.signal ?? parent

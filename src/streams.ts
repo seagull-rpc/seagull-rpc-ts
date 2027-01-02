@@ -30,6 +30,7 @@ export class Stream<T> implements RpcStream<T> {
     private lane: Pick<MessageLane, 'send' | 'read'>,
     private release: (reuse: boolean) => void,
     private incoming = false,
+    private decodeResult = (value: unknown) => value as T,
   ) {}
   async finishIncoming(): Promise<void> {
     await this.queued
@@ -102,7 +103,7 @@ export class Stream<T> implements RpcStream<T> {
       if (m.fn || m.id !== 1n) throw new Error('Missing stream result')
       this.done = true
       this.release(true)
-      return m.result as T
+      return this.decodeResult(m.result)
     } finally {
       this.close()
     }
