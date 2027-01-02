@@ -6,6 +6,8 @@ import { boundedString, MESSAGE_LIMIT, record, integer } from './bytes.js'
 import { ConnectionError, RpcError, TimeoutError, abortError, checkSignal } from './errors.js'
 import { waitFor } from './wait.js'
 import { RpcRuntime } from './rpc-runtime.js'
+import { convert } from './wire-models.js'
+import type { CheckedJSONHandlers, JSONHandlers, WireSchema } from './wire-models.js'
 import { validateSession } from './channel/index.js'
 import type { ChannelStats, RpcChannel, SessionInfo } from './channel/index.js'
 import { channelTelemetry } from './channel/telemetry.js'
@@ -23,7 +25,9 @@ export type BatchResult = { result: unknown; error?: never } | { result?: never;
 export interface SessionEvent { state: 'connected' | 'disconnected'; session?: SessionInfo }
 export interface HandlerContext { signal: AbortSignal; session: SessionInfo; trace?: TraceContext }
 export type RpcHandler = (args: unknown, context: HandlerContext) => unknown | Promise<unknown>
-export interface RpcClientConfig {
+export interface RpcClientConfig<H extends JSONHandlers = JSONHandlers> {
+  /** Application handlers for Go JSON types used by generated APIs. */
+  jsonHandlers?: H & NoInfer<CheckedJSONHandlers<H>>
   channel: RpcChannel
   credentials?: Uint8Array | (() => Uint8Array | Promise<Uint8Array>)
   telemetry?: ChannelTelemetry
@@ -93,14 +97,16 @@ export interface ServerSpeedTestResult {
 const ROLE_KEY = '_seagull.role'
 
 /** RpcClient sends RPC calls over the supplied logical channel. */
-export class RpcClient {
+export class RpcClient<H extends JSONHandlers = Record<never, never>> {
   private speedProgressListeners = new Set<(progress: SpeedTestProgress) => void>()
   deliverSpeedProgress(progress: SpeedTestProgress, runtime: RpcRuntime): void {
     if (this.#runtime !== runtime) return
     for (const listener of this.speedProgressListeners) observe(listener, progress)
   }
 
-  readonly config: Readonly<RpcClientConfig>
+  readonly config: Readonly<RpcClientConfig<H>>
+  readonly #schemas = new WeakSet<WireSchema>()
+  readonly #wireMethods = new Map<string, {schema: WireSchema; indices: readonly [number, number]}>()
   readonly #channel: RpcChannel
   #runtime: RpcRuntime | undefined
   #resetting: Promise<void> | undefined
@@ -147,13 +153,26 @@ export class RpcClient {
     return this.#runtime.openStream<T>(method,args,options)
   }
   private services = new Map<object, Map<string, RpcHandler>>()
-  constructor(config: RpcClientConfig) {
+  constructor(config: RpcClientConfig<H>) {
     if (!config.channel || typeof config.channel.connect !== 'function' || typeof config.channel.close !== 'function') {
       throw new Error('A logical RPC channel is required')
     }
     timeout(config.timeoutMs ?? 30000)
-    this.config = Object.freeze({ ...config, credentials: typeof config.credentials === 'function' ? config.credentials : Uint8Array.from(config.credentials ?? []) })
+    this.config = Object.freeze({ ...config, ...(config.jsonHandlers ? {jsonHandlers: Object.freeze({...config.jsonHandlers})} : {}), credentials: typeof config.credentials === 'function' ? config.credentials : Uint8Array.from(config.credentials ?? []) })
     this.#channel = config.channel
+  }
+  /** @internal Installs wire conversions for generated calls and callback bindings. */
+  registerWireSchema(schema: WireSchema): void {
+    if (this.#schemas.has(schema)) return
+    for (const [method, indices] of Object.entries(schema.methods)) {
+      this.#wireMethods.set(method, {schema, indices})
+    }
+    this.#schemas.add(schema)
+  }
+  /** @internal Converts one typed request or result at the RPC boundary. */
+  convertWireValue(method: string, value: unknown, part: 0 | 1, encode: boolean): unknown {
+    const model = this.#wireMethods.get(method)
+    return model ? convert(model.schema.types, model.indices[part], value, encode, this.config.jsonHandlers ?? {}) : value
   }
   async clearResumption(): Promise<void> { await this.#channel.clearResumption?.() }
   holdTransport(): () => void { if (!this.#runtime) throw new ConnectionError(); return this.#runtime.hold() }
@@ -321,12 +340,12 @@ export class RpcClient {
     if (!this.#runtime) throw new ConnectionError('No authenticated Seagull RPC session')
     const operations = calls.map(call => {
       methodName(call.method)
-      return { Method: call.method, Args: call.args ?? null }
+      return { Method: call.method, Args: this.convertWireValue(call.method, call.args ?? null, 0, true) }
     })
     const response = await this.#runtime.call<unknown>(BATCH_METHOD, { Calls: operations }, options)
     const values = record(response).Results
     if (!Array.isArray(values) || values.length !== calls.length) throw new Error('Unexpected number of RPC batch results')
-    return values.map(value => {
+    return values.map((value, index) => {
       const entry = record(value)
       if (entry.Error !== undefined && entry.Error !== null) {
         const failure = record(entry.Error)
@@ -335,7 +354,7 @@ export class RpcClient {
         return { error: new RpcError(Number(integer(failure.Code, -BigInt(Number.MAX_SAFE_INTEGER), BigInt(Number.MAX_SAFE_INTEGER))), boundedString(failure.Msg, MESSAGE_LIMIT, true), failure.Field === undefined ? undefined : boundedString(failure.Field, MESSAGE_LIMIT, true), id === undefined ? undefined : boundedString(id, 32)) }
       }
       if (!('Result' in entry)) throw new Error('Missing RPC batch result')
-      return { result: entry.Result }
+      return { result: this.convertWireValue(calls[index]!.method, entry.Result, 1, false) }
     })
   }
   async notify(method: string, args: unknown = {}, options: CallOptions = {}): Promise<void> {
@@ -345,7 +364,7 @@ export class RpcClient {
     const signal = AbortSignal.any(options.signal ? [controller.signal, options.signal, this.#runtime.signal] : [controller.signal, this.#runtime.signal])
     const duration = timeout(options.timeoutMs ?? this.config.timeoutMs ?? 30000)
     const timer = setTimeout(() => controller.abort(new TimeoutError()), duration)
-    try { await waitFor(this.#runtime.send({ fn: method, args, error: null, ...(options.trace ? {traceparent:boundedString(options.trace.traceparent, 512), ...(options.trace.tracestate !== undefined ? {tracestate:boundedString(options.trace.tracestate, 512, true)} : {})} : {}) }, signal), signal, duration) }
+    try { await waitFor(this.#runtime.send({ fn: method, args: this.convertWireValue(method, args, 0, true), error: null, ...(options.trace ? {traceparent:boundedString(options.trace.traceparent, 512), ...(options.trace.tracestate !== undefined ? {tracestate:boundedString(options.trace.tracestate, 512, true)} : {})} : {}) }, signal), signal, duration) }
     finally { clearTimeout(timer) }
   }
   /** Concurrent callers in the session share one measurement. Results are not cached.

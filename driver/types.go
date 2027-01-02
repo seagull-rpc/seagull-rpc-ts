@@ -20,11 +20,18 @@ type models struct {
 	names        map[*types.Named]string
 	used         map[string]bool
 	declarations []string
+	wire         *wireSchema
+	jsonValue    bool
+	jsonPointer  bool
 }
 
 func (m *models) named(t *types.Named) (string, error) {
+	args, params := "", ""
+	if m.wire.usesJSON(t) {
+		args, params = "<H>", jsonParams
+	}
 	if name, ok := m.names[t]; ok {
-		return name, nil
+		return name + args, nil
 	}
 	if m.names == nil {
 		m.names = make(map[*types.Named]string)
@@ -41,9 +48,11 @@ func (m *models) named(t *types.Named) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", t, err)
 	}
-	m.declarations = append(m.declarations, "export type "+name+" = "+value+"\n")
-	return name, nil
+	m.declarations = append(m.declarations, "export type "+name+params+" = "+value+"\n")
+	return name + args, nil
 }
+
+const jsonParams = "<H extends JSONHandlers = Record<never, never>>"
 
 func nullable(value string) string {
 	if strings.HasSuffix(value, " | null") {
@@ -55,23 +64,30 @@ func nullable(value string) string {
 func (m *models) render(typ types.Type) (string, error) {
 	switch t := types.Unalias(typ).(type) {
 	case *types.Named:
-		if obj := t.Obj(); obj.Pkg() != nil && obj.Pkg().Path() == "time" && obj.Name() == "Time" {
+		if isType(t, "time", "Time") {
 			return "Date", nil
 		}
-		for i := 0; i < t.NumMethods(); i++ {
-			switch t.Method(i).Name() {
-			case "MarshalMsgpack", "UnmarshalMsgpack", "EncodeMsgpack", "DecodeMsgpack", "MarshalBinary", "UnmarshalBinary", "MarshalText", "UnmarshalText":
-				return "", fmt.Errorf("custom codec %s requires an explicit type declaration", t)
-			}
+		if name := jsonType(t); name != "" {
+			m.jsonValue = true
+			return "JSONType<H, " + strconv.Quote(name) + ">", nil
+		}
+		if err := checkCodec(t); err != nil {
+			return "", err
 		}
 		return m.named(t)
 	case *types.Pointer:
+		if named, ok := types.Unalias(t.Elem()).(*types.Named); ok {
+			if name := jsonType(named); name != "" {
+				m.jsonPointer = true
+				return "JSONPointer<H, " + strconv.Quote(name) + ">", nil
+			}
+		}
 		elem, err := m.render(t.Elem())
 		return nullable(elem), err
 	case *types.Array, *types.Slice:
 		elem := t.(interface{ Elem() types.Type }).Elem()
 		value := "Uint8Array"
-		if !types.Identical(elem.Underlying(), types.Typ[types.Uint8]) {
+		if !isBinaryElement(elem) {
 			item, err := m.render(elem)
 			if err != nil {
 				return "", err
@@ -104,7 +120,7 @@ func (m *models) render(typ types.Type) (string, error) {
 		item, err := m.render(t.Elem())
 		return "Record<string, " + item + "> | null", err
 	case *types.Struct:
-		fields, err := m.fields(t, map[*types.Struct]bool{})
+		fields, err := fieldsOf(t, map[*types.Struct]bool{})
 		if err != nil {
 			return "", err
 		}
@@ -120,7 +136,11 @@ func (m *models) render(typ types.Type) (string, error) {
 			if f.optional {
 				key += "?"
 			}
-			props = append(props, key+": "+f.value)
+			value, err := m.render(f.typ)
+			if err != nil {
+				return "", fmt.Errorf("%s: %w", f.name, err)
+			}
+			props = append(props, key+": "+value)
 		}
 		return "{ " + strings.Join(props, "; ") + " }", nil
 	case *types.Interface:
@@ -132,13 +152,14 @@ func (m *models) render(typ types.Type) (string, error) {
 }
 
 type property struct {
-	name, value string
-	optional    bool
+	name     string
+	typ      types.Type
+	optional bool
 }
 
 // vmihailenco/msgpack flattens anonymous structs unless noinline is set
 // or previously emitted names would be shadowed. JSON tags have no effect.
-func (m *models) fields(t *types.Struct, path map[*types.Struct]bool) ([]property, error) {
+func fieldsOf(t *types.Struct, path map[*types.Struct]bool) ([]property, error) {
 	if path[t] {
 		return nil, fmt.Errorf("cyclic embedding of %s", t)
 	}
@@ -177,13 +198,14 @@ func (m *models) fields(t *types.Struct, path map[*types.Struct]bool) ([]propert
 			}
 		}
 		if f.Embedded() && !noinline {
-			base := f.Type().Underlying()
+			base := types.Unalias(f.Type())
 			ptr, isPtr := base.(*types.Pointer)
 			if isPtr {
-				base = ptr.Elem().Underlying()
+				base = types.Unalias(ptr.Elem())
 			}
-			if st, ok := base.(*types.Struct); ok {
-				nested, err := m.fields(st, path)
+			named, _ := base.(*types.Named)
+			if st, ok := base.Underlying().(*types.Struct); ok && (inline || named == nil || !isType(named, "time", "Time") && jsonType(named) == "" && checkCodec(named) == nil) {
+				nested, err := fieldsOf(st, path)
 				if err != nil {
 					return nil, fmt.Errorf("%s: %w", f.Name(), err)
 				}
@@ -210,12 +232,8 @@ func (m *models) fields(t *types.Struct, path map[*types.Struct]bool) ([]propert
 		if used[key] {
 			return nil, fmt.Errorf("duplicate msgpack field %q", key)
 		}
-		value, err := m.render(f.Type())
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", f.Name(), err)
-		}
 		used[key] = true
-		result = append(result, property{key, value, optional})
+		result = append(result, property{key, f.Type(), optional})
 	}
 	return result, nil
 }

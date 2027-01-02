@@ -6,6 +6,7 @@ package driver
 import (
 	"bytes"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -60,7 +61,17 @@ func dir(c rpcgen.Client) string { return filepath.Join(c.ClientsDir, c.Name, "s
 
 func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, error) {
 	var api, calls, handlers, source bytes.Buffer
-	var schema models
+	wire, err := newWireSchema(c)
+	if err != nil {
+		return nil, err
+	}
+	schema := models{wire: wire}
+	clientType, apiType, generic, params := "RpcClient", "API", "", ""
+	install := ""
+	if wire.json {
+		clientType, apiType, generic, params = "RpcClient<H>", "API<H>", "<H extends JSONHandlers>", jsonParams
+		install = "  client.registerWireSchema(wireSchema)\n"
+	}
 	needsPreparationErrors := false
 	handlerContext := "import('" + rt.Import + "').HandlerContext"
 	ext := "js"
@@ -72,9 +83,9 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 	}
 	if typed {
 		ext = "ts"
-		api.WriteString("export interface API {\n")
+		fmt.Fprintf(&api, "export interface API%s {\n", params)
 	}
-	fmt.Fprintf(&calls, "export function createClient(client%s) {\n  return {\n    GetRole() { return client.GetRole() },\n", annotation(": RpcClient"))
+	fmt.Fprintf(&calls, "export function createClient%s(client%s) {\n%s  return {\n    GetRole() { return client.GetRole() },\n", annotation(generic), annotation(": "+clientType), install)
 	for _, s := range c.Services {
 		if s.Direction != rpcgen.FromServer {
 			fmt.Fprintf(&calls, "    %s: {\n", s.Name)
@@ -91,7 +102,7 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 				}
 				fmt.Fprintf(&api, "  '%s': { request: %s; response: %s }\n", m.Key, request, response)
 			}
-			req, res := "API['"+m.Key+"']['request']", "API['"+m.Key+"']['response']"
+			req, res := apiType+"['"+m.Key+"']['request']", apiType+"['"+m.Key+"']['response']"
 			q := "q" + annotation(": "+req)
 			sig := "signal" + annotation("?: AbortSignal")
 			result := annotation("<" + res + ">")
@@ -121,7 +132,7 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 				incoming += ", _signal"
 			}
 			fn := annotation(": (" + from + "q: " + req + stream + ", context: " + handlerContext + ") => Promise<" + res + ">")
-			fmt.Fprintf(&handlers, "\nexport function bind%s%s(client%s, handler%s) {\n  client.%s('%s', async (%s, context) => {\n", s.Name, m.Name, annotation(": RpcClient"), fn, register, m.Key, incoming)
+			fmt.Fprintf(&handlers, "\nexport function bind%s%s%s(client%s, handler%s) {\n%s  client.%s('%s', async (%s, context) => {\n", s.Name, m.Name, annotation(generic), annotation(": "+clientType), fn, install, register, m.Key, incoming)
 			handlers.WriteString(`    context.signal.throwIfAborted()
     if (client.session?.sessionID !== context.session.sessionID) throw new ConnectionError()
 `)
@@ -187,7 +198,24 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 	}
 	fmt.Fprintf(&source, generatedHeader+"// RPC for %s. clients.json selects the methods.\n", c.Name)
 	fmt.Fprintf(&source, "import { %s } from '%s'\nexport { RpcClient }\n", strings.Join(imports, ", "), rt.Import)
+	if wire.json && typed {
+		modelImports := []string{"JSONHandlers"}
+		if schema.jsonPointer {
+			modelImports = append(modelImports, "JSONPointer")
+		}
+		if schema.jsonValue {
+			modelImports = append(modelImports, "JSONType")
+		}
+		fmt.Fprintf(&source, "import type { %s } from '%s'\n", strings.Join(modelImports, ", "), rt.Import)
+	}
 	source.Write(api.Bytes())
+	if wire.json {
+		data, err := json.Marshal(wire)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&source, "const wireSchema = %s%s\n", data, annotation(" as const"))
+	}
 	source.Write(calls.Bytes())
 	source.Write(handlers.Bytes())
 	return []rpcgen.File{{Path: filepath.Join(dir(c), "api.gen."+ext), Data: source.Bytes()}}, nil
