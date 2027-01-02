@@ -1,6 +1,7 @@
 import { encode, decode } from '@msgpack/msgpack'
 import { MAX_INT64, MAX_UINT64 } from './bytes.js'
 import type { RpcEnvelope } from './protocol.js'
+import { WireFloat } from './wire-models.js'
 
 export interface Serializer {
   readonly id: string
@@ -8,16 +9,26 @@ export interface Serializer {
   decode(bytes: Uint8Array): unknown
 }
 
-function validate(value: unknown, seen = new Set<object>(), depth = 0): void {
+function prepare(value: unknown, seen = new Set<object>(), depth = 0): unknown {
   if (depth > 100) throw new Error('MessagePack nesting exceeds the limit')
+  if (value instanceof WireFloat) return value.value
   if (typeof value === 'bigint' && (value < -MAX_INT64 - 1n || value > MAX_UINT64)) throw new Error('Integer is outside the MessagePack int64/uint64 range')
   if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new Error('Imprecise numeric value. Use bigint')
   if (value && typeof value === 'object' && !(value instanceof Uint8Array) && !(value instanceof Date)) {
     if (seen.has(value)) throw new Error('Cyclic MessagePack value')
     seen.add(value)
-    for (const child of Object.values(value)) validate(child, seen, depth + 1)
+    let copy: object | undefined
+    for (const [key, child] of Object.entries(value)) {
+      const prepared = prepare(child, seen, depth + 1)
+      if (!Object.is(child, prepared)) {
+        copy ??= Array.isArray(value) ? value.slice() : {...value}
+        Object.defineProperty(copy, key, {value: prepared, enumerable: true, writable: true, configurable: true})
+      }
+    }
     seen.delete(value)
+    return copy ?? value
   }
+  return value
 }
 
 /** preflight checks container lengths and nesting depth before the decoder allocates memory. */
@@ -62,7 +73,7 @@ function preflight(bytes: Uint8Array): void {
 /** Built-in MessagePack serializer with bounded decoder preflight. */
 export const messagePack: Serializer = {
   id: 'msgpack',
-  encode(value) { validate(value); return encode(value, { useBigInt64: true, maxDepth: 100 }) },
+  encode(value) { return encode(prepare(value), { useBigInt64: true, maxDepth: 100 }) },
   decode(bytes) {
     preflight(bytes)
     return decode(bytes, { useBigInt64: true, maxStrLength: bytes.length, maxBinLength: bytes.length, maxArrayLength: bytes.length, maxMapLength: Math.floor(bytes.length / 2), maxExtLength: bytes.length })

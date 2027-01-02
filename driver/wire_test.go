@@ -5,10 +5,15 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
+
+	"github.com/seagull-rpc/seagull-rpc/rpc"
+	"github.com/seagull-rpc/seagull-rpc/serialization/messagepack"
 )
 
 // Compare the model conventions with both codecs used on the wire. No browser
@@ -67,5 +72,42 @@ func TestMessagePackWireTypes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(original, got) {
 		t.Fatalf("roundtrip changed %+v to %+v", original, got)
+	}
+}
+
+// Node's default encoder uses float64 for a fractional number and an integer
+// code for small whole numbers. Both are accepted at either Go float width.
+func TestFloat32FieldAcceptsFractionFromTypeScript(t *testing.T) {
+	if _, err := os.Stat("../node_modules/@msgpack/msgpack"); err != nil {
+		t.Skip("npm ci before wire tests")
+	}
+	src, err := generateModel(t, "type Tree struct{ Ratio float32; Wide float64 }")
+	if err != nil || !strings.Contains(src, "Ratio: number; Wide: number") {
+		t.Fatal(src, err)
+	}
+	type Tree struct {
+		Ratio float32
+		Wide  float64
+	}
+	for _, value := range []string{"2", "1.1"} {
+		t.Run(value, func(t *testing.T) {
+			cmd := exec.Command("node", "--input-type=module", "-e", `
+import {encode} from '@msgpack/msgpack'
+const value = Number(process.argv[1])
+process.stdout.write(encode({Ratio: value, Wide: value}, {useBigInt64: true}))
+`, value)
+			raw, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got Tree
+			if err := (messagepack.Serializer{}).UnmarshalArgs(&rpc.Message{Args: raw}, &got); err != nil {
+				t.Fatal(err)
+			}
+			n, err := strconv.ParseFloat(value, 64)
+			if err != nil || got != (Tree{Ratio: float32(n), Wide: n}) {
+				t.Fatalf("got %+v, want %g: %v", got, n, err)
+			}
+		})
 	}
 }

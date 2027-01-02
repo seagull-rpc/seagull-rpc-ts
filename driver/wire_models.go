@@ -70,6 +70,7 @@ type wireSchema struct {
 	Methods map[string][2]int `json:"methods"`
 	ids     map[types.Type]int
 	json    bool
+	floats  bool
 }
 
 func newWireSchema(c rpcgen.Client) (*wireSchema, error) {
@@ -122,6 +123,11 @@ func (w *wireSchema) add(typ types.Type) (int, error) {
 	var kind string
 	var item types.Type
 	switch t := typ.Underlying().(type) {
+	case *types.Basic:
+		if t.Kind() == types.Float32 || t.Kind() == types.Float64 {
+			w.floats = true
+			w.Types[id] = t.Name()
+		}
 	case *types.Pointer:
 		kind, item = "ptr", t.Elem()
 	case *types.Array:
@@ -175,7 +181,7 @@ func (w *wireSchema) hasJSON(id int, seen map[int]bool) bool {
 	seen[id] = true
 	switch node := w.Types[id].(type) {
 	case string:
-		return true
+		return node != "float32" && node != "float64"
 	case [2]any:
 		return w.hasJSON(node[1].(int), seen)
 	case map[string]int:

@@ -70,6 +70,8 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 	install := ""
 	if wire.json {
 		clientType, apiType, generic, params = "RpcClient<H>", "API<H>", "<H extends JSONHandlers>", jsonParams
+	}
+	if wire.json || wire.floats {
 		install = "  client.registerWireSchema(wireSchema)\n"
 	}
 	needsPreparationErrors := false
@@ -209,7 +211,7 @@ func generate(c rpcgen.Client, rt rpcgen.Runtime, typed bool) ([]rpcgen.File, er
 		fmt.Fprintf(&source, "import type { %s } from '%s'\n", strings.Join(modelImports, ", "), rt.Import)
 	}
 	source.Write(api.Bytes())
-	if wire.json {
+	if wire.json || wire.floats {
 		data, err := json.Marshal(wire)
 		if err != nil {
 			return nil, err
