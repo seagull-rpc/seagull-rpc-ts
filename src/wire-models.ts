@@ -43,12 +43,37 @@ export interface WireSchema {
   readonly methods: Readonly<Record<string, readonly [request: number, response: number]>>
 }
 
+// A marker used by the MessagePack serializer at generated float positions only.
+export class WireFloat {
+  constructor(readonly value: number) {}
+}
+
+const maxFloat32 = 3.4028234663852886e38
+
+function floatValue(kind: string, value: unknown, encode: boolean): unknown {
+  if (value === null) return null
+  const numeric = !encode && typeof value === 'bigint' ? Number(value) : value
+  if (typeof numeric !== 'number') throw new TypeError('Expected a number for ' + kind)
+  if (kind === 'float32' && Number.isFinite(numeric) && Math.abs(numeric) > maxFloat32) {
+    throw new RangeError(numeric + ' is outside the float32 range')
+  }
+  const result = kind === 'float32' ? Math.fround(numeric) : numeric
+  return encode && (!Number.isFinite(result) || Number.isInteger(result) && !Number.isSafeInteger(result))
+    ? new WireFloat(result)
+    : result
+}
+
+function isFloatType(type: WireType | undefined): type is 'float32' | 'float64' {
+  return type === 'float32' || type === 'float64'
+}
+
 export function convert(
   types: readonly WireType[], index: number, value: unknown, encode: boolean, handlers: JSONHandlers, depth = 0,
 ): unknown {
   const node = types[index]
   if (node == null || value === undefined) return value
   if (depth > 100) throw new Error('RPC model nesting exceeds the limit')
+  if (isFloatType(node)) return floatValue(node, value, encode)
   if (typeof node === 'string') {
     const handler = Object.hasOwn(handlers, node) ? handlers[node] : undefined
     if (encode) {
@@ -67,7 +92,7 @@ export function convert(
     const [kind, item] = node
     if (kind === 'ptr') {
       const target = types[item]
-      if (typeof target !== 'string') return next(item, value)
+      if (typeof target !== 'string' || isFloatType(target)) return next(item, value)
       if (encode && value === JSONNull) return 'null'
       const child = next(item, value)
       if (encode || child !== null) return child

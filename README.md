@@ -182,6 +182,17 @@ await api.Orders.Quote({ Price: { decimal: '12.50' } })
 For upgrade and mixed-version deployments, follow the
 [MessagePack JSON compatibility rules](https://github.com/seagull-rpc/seagull-rpc/blob/main/docs/protocol.md#json-values-in-messagepack).
 
+Generated MessagePack APIs accept integral and fractional numbers for
+both float widths. A finite value outside the float32 range raises
+`RangeError`. Float32 values round to single precision. NaN and both
+infinities round-trip as their IEEE values. The JavaScript MessagePack
+encoder represents negative zero sent from TypeScript as integer zero.
+The numeric checks on untyped fields still require `bigint` for unsafe
+integers.
+
+Update Go servers and workers before deploying generated clients that
+send fractions to float32 fields. Older Go peers can reject these values.
+
 Run `npm ci` and `go test -count=1 ./driver` to check the driver.
 The tests compile the declarations with TypeScript and exchange binary
 data between Go and Node.js.
